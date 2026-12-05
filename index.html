@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Warhammer期待値計算</title>
+    <style>
+      :root {
+        --bg: #e9e6df;
+        --panel: #f7f5f0;
+        --panel-2: #efece4;
+        --ink: #211d17;
+        --ink-dim: #6b6355;
+        --line: #cfc8b8;
+        --accent: #9c1f1f;
+        --accent-strong: #7d1414;
+        --accent-ink: #ffffff;
+        --bar-track: #ddd6c6;
+        --field-bg: #fffdf8;
+        --shadow: 0 1px 3px rgba(30, 24, 12, .14);
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131110;
+          --panel: #1d1a17;
+          --panel-2: #26221e;
+          --ink: #ece5d3;
+          --ink-dim: #a79c86;
+          --line: #3d372e;
+          --accent: #c93a32;
+          --accent-strong: #e0524a;
+          --bar-track: #38322a;
+          --field-bg: #17140f;
+          --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+          color-scheme: dark;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif;
+        font-size: 15px;
+        line-height: 1.55;
+        padding-bottom: 76px;
+      }
+      @media (min-width: 900px) { body { padding-bottom: 24px; } }
+
+      .wrap { max-width: 1140px; margin: 0 auto; padding: 18px 14px 8px; }
+      header.page-head { margin: 4px 2px 16px; }
+      header.page-head h1 {
+        font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif;
+        font-weight: 800;
+        font-size: 27px;
+        margin: 0 0 2px;
+        letter-spacing: .02em;
+      }
+      header.page-head p { margin: 0; color: var(--ink-dim); font-size: 13px; }
+
+      .layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+      @media (min-width: 900px) {
+        .layout { grid-template-columns: minmax(0, 1fr) 372px; }
+        .results-col { position: sticky; top: 14px; }
+      }
+
+      section.card, aside.card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 16px 16px 18px;
+        margin-bottom: 14px;
+      }
+      .card h2 {
+        font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif;
+        font-weight: 800;
+        font-size: 19px;
+        margin: 0 0 12px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid var(--accent);
+        display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+      }
+      .card h2 .en { font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--ink-dim); text-transform: uppercase; }
+      .card h3 {
+        font-size: 13px; font-weight: 900; letter-spacing: .06em;
+        margin: 16px 0 6px; color: var(--accent-strong);
+      }
+      .card h3:first-of-type { margin-top: 2px; }
+
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+      @media (min-width: 560px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
+      .field { min-width: 0; }
+      .field.wide { grid-column: span 2; }
+      @media (min-width: 560px) { .field.wide { grid-column: span 2; } }
+      label.lbl { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 4px; }
+      label.lbl .en { color: var(--ink-dim); font-weight: 500; font-size: 11px; }
+      .hint { font-size: 11.5px; color: var(--ink-dim); margin-top: 3px; }
+      .expect { font-size: 11.5px; color: var(--accent-strong); font-weight: 700; margin-top: 3px; min-height: 1em; }
+      .expect.err { color: var(--accent); }
+
+      input[type="text"], input[type="number"], select {
+        width: 100%;
+        min-height: 42px;
+        padding: 8px 10px;
+        font: inherit; font-size: 16px; font-weight: 700;
+        color: var(--ink);
+        background: var(--field-bg);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+      }
+      input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      input.invalid { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--field-bg)); }
+
+      .stepper { display: flex; align-items: stretch; gap: 6px; }
+      .stepper input { text-align: center; }
+      .stepper button {
+        flex: 0 0 42px; min-height: 42px;
+        font-size: 19px; font-weight: 900; line-height: 1;
+        color: var(--ink); background: var(--panel-2);
+        border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+      }
+      .stepper button:active { background: var(--bar-track); }
+
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      .chips button {
+        min-height: 36px; padding: 4px 11px;
+        font: inherit; font-size: 12.5px; font-weight: 700;
+        color: var(--ink-dim); background: transparent;
+        border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+      }
+      .chips button:active { color: var(--accent-strong); border-color: var(--accent); }
+
+      /* modifier rows */
+      .mod-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 7px 0; border-bottom: 1px dashed var(--line);
+      }
+      .mod-row:last-child { border-bottom: none; }
+      .mod-name { font-size: 14px; font-weight: 700; }
+      .mod-name .en { display: block; font-size: 11px; font-weight: 500; color: var(--ink-dim); letter-spacing: .04em; }
+      .mod-ctrl { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+      .mod-ctrl select { width: auto; min-width: 104px; font-size: 14px; min-height: 40px; }
+      .mod-ctrl .mini-stepper { display: none; align-items: center; gap: 5px; }
+      .mod-ctrl .mini-stepper.on { display: flex; }
+      .mini-stepper button {
+        width: 38px; height: 40px; font-size: 17px; font-weight: 900;
+        background: var(--panel-2); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+      }
+      .mini-stepper .val { min-width: 22px; text-align: center; font-weight: 900; font-size: 16px; }
+
+      .switch { position: relative; display: inline-block; width: 56px; height: 36px; flex: 0 0 auto; cursor: pointer; }
+      .switch input {
+        appearance: none; -webkit-appearance: none;
+        position: absolute; left: 0; top: 4px; width: 56px; height: 28px; margin: 0;
+        border-radius: 999px; background: var(--bar-track); border: 1px solid var(--line);
+        cursor: pointer; transition: background .15s;
+      }
+      .switch input::after {
+        content: ""; position: absolute; top: 2px; left: 2px;
+        width: 22px; height: 22px; border-radius: 50%;
+        background: var(--panel); border: 1px solid var(--line);
+        transition: transform .15s;
+      }
+      .switch input:checked { background: var(--accent); border-color: var(--accent); }
+      .switch input:checked::after { transform: translateX(28px); background: #fff; }
+      .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+      .seg button {
+        min-height: 40px; min-width: 44px; padding: 4px 10px;
+        font: inherit; font-size: 14px; font-weight: 700;
+        background: var(--field-bg); color: var(--ink-dim); border: none; cursor: pointer;
+      }
+      .seg button + button { border-left: 1px solid var(--line); }
+      .seg button.sel { background: var(--accent); color: var(--accent-ink); }
+
+      /* results */
+      .big-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+      .big-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 12px 12px 10px; }
+      .big-stat .cap { font-size: 12px; font-weight: 700; color: var(--ink-dim); }
+      .big-stat .cap .en { display: block; font-size: 10px; letter-spacing: .08em; }
+      .big-stat .num { font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif; font-weight: 800; font-size: 37px; line-height: 1.15; color: var(--accent-strong); }
+      .big-stat .num .unit { font-size: 16px; color: var(--ink-dim); font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif; font-weight: 700; }
+      .sub-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 4px 0 6px; }
+      .sub-stat { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px dashed var(--line); padding: 5px 0; }
+      .sub-stat .cap { font-size: 12.5px; color: var(--ink-dim); font-weight: 700; }
+      .sub-stat .v { font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      .roll-info { font-size: 12.5px; color: var(--ink-dim); margin: 8px 0 2px; }
+      .roll-info b { color: var(--ink); }
+
+      .dist { margin-top: 12px; }
+      .dist h3 { margin-top: 0; }
+      .dist-row { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 8px; padding: 2.5px 0; font-size: 12.5px; }
+      .dist-row .k { font-weight: 700; text-align: right; }
+      .dist-row .bar-track { background: var(--bar-track); border-radius: 4px; height: 13px; overflow: hidden; }
+      .dist-row .bar { background: var(--accent); height: 100%; border-radius: 4px; min-width: 0; }
+      .dist-row .p { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-dim); font-weight: 700; }
+      .dist-row.full .k, .dist-row.full .p { color: var(--accent-strong); }
+
+      .reset-btn {
+        width: 100%; min-height: 44px; margin-top: 6px;
+        font: inherit; font-size: 14px; font-weight: 700;
+        color: var(--ink); background: var(--panel);
+        border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+      }
+      .reset-btn:active { background: var(--panel-2); }
+      .err-msg { color: var(--accent); font-weight: 700; font-size: 13px; margin: 6px 0; display: none; }
+
+      .mobile-bar {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+        display: flex; justify-content: space-around; align-items: center; gap: 8px;
+        background: var(--panel); border-top: 2px solid var(--accent);
+        padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+        box-shadow: 0 -2px 10px rgba(0,0,0,.18);
+      }
+      .mobile-bar .mb { text-align: center; }
+      .mobile-bar .mb .cap { font-size: 10.5px; color: var(--ink-dim); font-weight: 700; }
+      .mobile-bar .mb .v { font-size: 21px; font-weight: 900; color: var(--accent-strong); font-variant-numeric: tabular-nums; line-height: 1.2; }
+      @media (min-width: 900px) { .mobile-bar { display: none; } }
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="page-head">
+        <h1>Warhammer 40,000 期待値計算</h1>
+        <p>射撃・格闘の攻撃を確率分布で計算し、倒せるモデル数の期待値と全滅確率を出します。</p>
+      </header>
+
+      <div class="layout">
+        <div class="inputs-col">
+
+          <section class="card" aria-label="攻撃側">
+            <h2>攻撃側 <span class="en">Attacker</span></h2>
+            <div class="grid">
+              <div class="field">
+                <label class="lbl" for="atkModels">モデル数 <span class="en">Models</span></label>
+                <div class="stepper">
+                  <button type="button" data-step="atkModels:-1" aria-label="モデル数を減らす">−</button>
+                  <input type="number" id="atkModels" value="5" min="1" max="30" inputmode="numeric" />
+                  <button type="button" data-step="atkModels:1" aria-label="モデル数を増やす">＋</button>
+                </div>
+              </div>
+              <div class="field wide">
+                <label class="lbl" for="atkExpr">攻撃回数／1モデル <span class="en">Attacks</span></label>
+                <input type="text" id="atkExpr" value="2" autocomplete="off" />
+                <div class="chips" data-chips="atkExpr">
+                  <button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button>
+                  <button type="button">D3</button><button type="button">D6</button><button type="button">2D6</button><button type="button">D6+1</button><button type="button">D6+2</button>
+                </div>
+                <div class="expect" id="atkExprInfo"></div>
+              </div>
+              <div class="field">
+                <label class="lbl" for="bs">命中ロール <span class="en">BS / WS</span></label>
+                <select id="bs">
+                  <option value="2">2+</option>
+                  <option value="3" selected>3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                  <option value="6">6+</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="lbl" for="str">攻撃力 <span class="en">Strength</span></label>
+                <div class="stepper">
+                  <button type="button" data-step="str:-1" aria-label="攻撃力を減らす">−</button>
+                  <input type="number" id="str" value="4" min="1" max="30" inputmode="numeric" />
+                  <button type="button" data-step="str:1" aria-label="攻撃力を増やす">＋</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="lbl" for="ap">貫通値 <span class="en">AP</span></label>
+                <select id="ap">
+                  <option value="0" selected>AP 0</option>
+                  <option value="-1">AP -1</option>
+                  <option value="-2">AP -2</option>
+                  <option value="-3">AP -3</option>
+                  <option value="-4">AP -4</option>
+                  <option value="-5">AP -5</option>
+                  <option value="-6">AP -6</option>
+                </select>
+              </div>
+              <div class="field wide">
+                <label class="lbl" for="dmgExpr">ダメージ <span class="en">Damage</span></label>
+                <input type="text" id="dmgExpr" value="1" autocomplete="off" />
+                <div class="chips" data-chips="dmgExpr">
+                  <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+                  <button type="button">D3</button><button type="button">D6</button><button type="button">D3+1</button><button type="button">D6+1</button><button type="button">D6+2</button><button type="button">2D6</button>
+                </div>
+                <div class="expect" id="dmgExprInfo"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" aria-label="防御側">
+            <h2>防御側 <span class="en">Defender</span></h2>
+            <div class="grid">
+              <div class="field">
+                <label class="lbl" for="defModels">モデル数 <span class="en">Models</span></label>
+                <div class="stepper">
+                  <button type="button" data-step="defModels:-1" aria-label="モデル数を減らす">−</button>
+                  <input type="number" id="defModels" value="5" min="1" max="30" inputmode="numeric" />
+                  <button type="button" data-step="defModels:1" aria-label="モデル数を増やす">＋</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="lbl" for="wounds">傷（Wounds）／1モデル</label>
+                <div class="stepper">
+                  <button type="button" data-step="wounds:-1" aria-label="傷を減らす">−</button>
+                  <input type="number" id="wounds" value="2" min="1" max="20" inputmode="numeric" />
+                  <button type="button" data-step="wounds:1" aria-label="傷を増やす">＋</button>
+                </div>
+                <div class="hint">1モデルが倒れるまでに失う傷の数。全滅確率の計算に使います。</div>
+              </div>
+              <div class="field">
+                <label class="lbl" for="tough">耐久 <span class="en">Toughness</span></label>
+                <div class="stepper">
+                  <button type="button" data-step="tough:-1" aria-label="耐久を減らす">−</button>
+                  <input type="number" id="tough" value="4" min="1" max="30" inputmode="numeric" />
+                  <button type="button" data-step="tough:1" aria-label="耐久を増やす">＋</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="lbl" for="save">セーヴ <span class="en">Save</span></label>
+                <select id="save">
+                  <option value="2">2+</option>
+                  <option value="3" selected>3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                  <option value="6">6+</option>
+                  <option value="7">なし</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="lbl" for="invuln">スペシャルセーブ <span class="en">Invulnerable Save</span></label>
+                <select id="invuln">
+                  <option value="0" selected>なし</option>
+                  <option value="2">2+</option>
+                  <option value="3">3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                  <option value="6">6+</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="lbl" for="fnp">痛みを知らぬ者 <span class="en">Feel No Pain</span></label>
+                <select id="fnp">
+                  <option value="0" selected>なし</option>
+                  <option value="2">2+</option>
+                  <option value="3">3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                  <option value="6">6+</option>
+                </select>
+                <div class="hint">失うウーンズ1点ごとにロールし、成功した点は無効化します。</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" aria-label="補正">
+            <h2>補正 <span class="en">Modifiers</span></h2>
+
+            <h3>ヒット段階</h3>
+            <div class="mod-row">
+              <div class="mod-name">噴射<span class="en">Torrent</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mTorrent" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ヘヴィ<span class="en">Heavy</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mHeavy" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ヒット修正<span class="en">Hit Modifier</span></div>
+              <div class="mod-ctrl">
+                <div class="seg" id="segHitMod" role="group" aria-label="ヒット修正">
+                  <button type="button" data-v="-1">−1</button><button type="button" data-v="0" class="sel">0</button><button type="button" data-v="1">＋1</button>
+                </div>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ヒット・リロール<span class="en">Hit Reroll</span></div>
+              <div class="mod-ctrl">
+                <select id="mHitReroll">
+                  <option value="none" selected>なし</option>
+                  <option value="ones">1のみ</option>
+                  <option value="all">失敗を全て</option>
+                </select>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">クリティカルヒット<span class="en">Critical Hit</span></div>
+              <div class="mod-ctrl">
+                <select id="mCritHit">
+                  <option value="6" selected>6+</option>
+                  <option value="5">5+</option>
+                  <option value="4">4+</option>
+                </select>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">会心ヒット<span class="en">Lethal Hits</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mLethal" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">連続命中<span class="en">Sustained Hits</span></div>
+              <div class="mod-ctrl">
+                <select id="mSustained">
+                  <option value="0" selected>なし</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="D3">D3</option>
+                </select>
+              </div>
+            </div>
+
+            <h3>ウーンズ段階</h3>
+            <div class="mod-row">
+              <div class="mod-name">ウーンズ修正<span class="en">Wound Modifier</span></div>
+              <div class="mod-ctrl">
+                <div class="seg" id="segWoundMod" role="group" aria-label="ウーンズ修正">
+                  <button type="button" data-v="-1">−1</button><button type="button" data-v="0" class="sel">0</button><button type="button" data-v="1">＋1</button>
+                </div>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ランス<span class="en">Lance</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mLance" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ウーンズ・リロール<span class="en">Wound Reroll</span></div>
+              <div class="mod-ctrl">
+                <select id="mWoundReroll">
+                  <option value="none" selected>なし</option>
+                  <option value="ones">1のみ</option>
+                  <option value="all">失敗を全て</option>
+                </select>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ツインリンク<span class="en">Twin-linked</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mTwin" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">会心ウーンズ<span class="en">Devastating Wounds</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mDev" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">特効<span class="en">Anti-X（対象キーワードに一致した場合）</span></div>
+              <div class="mod-ctrl">
+                <select id="mAnti">
+                  <option value="0" selected>なし</option>
+                  <option value="2">2+</option>
+                  <option value="3">3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                  <option value="6">6+</option>
+                </select>
+              </div>
+            </div>
+
+            <h3>攻撃回数・ダメージ</h3>
+            <div class="mod-row">
+              <div class="mod-name">ブラスト<span class="en">Blast（相手5モデルごとに攻撃回数＋1）</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mBlast" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">ラピッドファイア<span class="en">Rapid Fire（射程の半分以内のとき）</span></div>
+              <div class="mod-ctrl">
+                <span class="mini-stepper" id="msRapid">
+                  <button type="button" data-mstep="rapid:-1" aria-label="ラピッドファイアの追加回数を減らす">−</button>
+                  <span class="val" id="rapidVal">1</span>
+                  <button type="button" data-mstep="rapid:1" aria-label="ラピッドファイアの追加回数を増やす">＋</button>
+                </span>
+                <label class="switch"><input type="checkbox" id="mRapid" /></label>
+              </div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">メルタ<span class="en">Melta（射程の半分以内のとき）</span></div>
+              <div class="mod-ctrl">
+                <span class="mini-stepper" id="msMelta">
+                  <button type="button" data-mstep="melta:-1" aria-label="メルタの追加ダメージを減らす">−</button>
+                  <span class="val" id="meltaVal">2</span>
+                  <button type="button" data-mstep="melta:1" aria-label="メルタの追加ダメージを増やす">＋</button>
+                </span>
+                <label class="switch"><input type="checkbox" id="mMelta" /></label>
+              </div>
+            </div>
+          </section>
+
+          <button type="button" class="reset-btn" id="resetBtn">入力を初期値に戻す</button>
+        </div>
+
+        <div class="results-col">
+          <aside class="card" aria-label="計算結果">
+            <h2>結果 <span class="en">Results</span></h2>
+            <p class="err-msg" id="errMsg">入力を確認してください。</p>
+            <div class="big-stats">
+              <div class="big-stat">
+                <div class="cap">撃破モデル数（期待値）<span class="en">Expected Models Slain</span></div>
+                <div class="num"><span id="rKills">–</span><span class="unit"> 体</span></div>
+              </div>
+              <div class="big-stat">
+                <div class="cap">全滅確率<span class="en">Chance to Wipe the Unit</span></div>
+                <div class="num"><span id="rWipe">–</span><span class="unit"> %</span></div>
+              </div>
+            </div>
+            <div class="sub-stats">
+              <div class="sub-stat"><span class="cap">攻撃回数（Attacks）</span><span class="v" id="rAttacks">–</span></div>
+              <div class="sub-stat"><span class="cap">ヒット数（Hits）</span><span class="v" id="rHits">–</span></div>
+              <div class="sub-stat"><span class="cap">ウーンズ数（Wounds）</span><span class="v" id="rWounds">–</span></div>
+              <div class="sub-stat"><span class="cap">セーヴ失敗（Failed Saves）</span><span class="v" id="rSaves">–</span></div>
+              <div class="sub-stat"><span class="cap">最終ダメージ（Damage）</span><span class="v" id="rDamage">–</span></div>
+              <div class="sub-stat"><span class="cap">残りモデル数（Survivors）</span><span class="v" id="rSurv">–</span></div>
+            </div>
+            <p class="roll-info" id="rollInfo"></p>
+            <div class="dist">
+              <h3>撃破数の分布（Distribution）</h3>
+              <div id="distRows"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <div class="mobile-bar" aria-hidden="true">
+      <div class="mb"><div class="cap">撃破モデル数（期待値）</div><div class="v"><span id="mbKills">–</span> 体</div></div>
+      <div class="mb"><div class="cap">全滅確率</div><div class="v"><span id="mbWipe">–</span> %</div></div>
+    </div>
+
+    <script>
+      "use strict";
+      var $ = function (id) { return document.getElementById(id); };
+
+      /* ---------- dice expression parsing ---------- */
+      // Supports: "3", "D6", "2D6", "D3", "D6+1", "2D6-1", "D3+2" ...
+      function parseExpr(raw) {
+        if (raw == null) return null;
+        var s = String(raw).replace(/\s+/g, "").replace(/ｄ/g, "D").replace(/Ｄ/g, "D").toUpperCase();
+        if (!s) return null;
+        var m = s.match(/^(?:(\d*)D(\d+)|(\d+))(?:([+-])(\d+))?$/);
+        if (!m) return null;
+        var dist = new Map(); dist.set(0, 1);
+        if (m[3] !== undefined) {
+          dist = new Map(); dist.set(parseInt(m[3], 10), 1);
+        } else {
+          var n = m[1] === "" || m[1] === undefined ? 1 : parseInt(m[1], 10);
+          var sides = parseInt(m[2], 10);
+          if (n < 1 || n > 6 || sides < 2 || sides > 20) return null;
+          for (var i = 0; i < n; i++) {
+            var nd = new Map();
+            dist.forEach(function (p, v) {
+              for (var r = 1; r <= sides; r++) {
+                var nv = v + r;
+                nd.set(nv, (nd.get(nv) || 0) + p / sides);
+              }
+            });
+            dist = nd;
+          }
+        }
+        var bonus = 0;
+        if (m[4]) bonus = (m[4] === "-" ? -1 : 1) * parseInt(m[5], 10);
+        if (bonus !== 0) {
+          var sd = new Map();
+          dist.forEach(function (p, v) { var nv = Math.max(0, v + bonus); sd.set(nv, (sd.get(nv) || 0) + p); });
+          dist = sd;
+        }
+        var exp = 0;
+        dist.forEach(function (p, v) { exp += v * p; });
+        return { dist: dist, expected: exp };
+      }
+
+      function shiftDist(dist, by) {
+        if (!by) return dist;
+        var nd = new Map();
+        dist.forEach(function (p, v) { var nv = Math.max(0, v + by); nd.set(nv, (nd.get(nv) || 0) + p); });
+        return nd;
+      }
+
+      /* ---------- d6 roll distribution with rerolls ---------- */
+      // successFn(r): whether unmodified roll r succeeds. Returns P[1..6] of final roll.
+      function d6Dist(successFn, rerollMode) {
+        var P = [0, 0, 0, 0, 0, 0, 0];
+        for (var r1 = 1; r1 <= 6; r1++) {
+          var trig = (rerollMode === "ones" && r1 === 1) || (rerollMode === "all" && !successFn(r1));
+          if (trig) {
+            for (var r2 = 1; r2 <= 6; r2++) P[r2] += (1 / 6) * (1 / 6);
+          } else {
+            P[r1] += 1 / 6;
+          }
+        }
+        return P;
+      }
+
+      function woundNeeded(S, T) {
+        if (S >= 2 * T) return 2;
+        if (S > T) return 3;
+        if (S === T) return 4;
+        if (2 * S > T) return 5;
+        return 6;
+      }
+
+      function binomDist(n, q) {
+        // probability that x of n points get through, each with prob q
+        var out = [];
+        if (q >= 1) { out[n] = 1; return out; }
+        if (q <= 0) { out[0] = 1; return out; }
+        var c = 1;
+        for (var x = 0; x <= n; x++) {
+          if (x > 0) c = c * (n - x + 1) / x;
+          out[x] = c * Math.pow(q, x) * Math.pow(1 - q, n - x);
+        }
+        return out;
+      }
+
+      function fmt(x, d) { return x.toFixed(d === undefined ? 2 : d); }
+
+      /* ---------- read inputs ---------- */
+      var segState = { segHitMod: 0, segWoundMod: 0 };
+      var extraState = { rapid: 1, melta: 2 };
+
+      function numVal(id, min, max, def) {
+        var v = parseInt($(id).value, 10);
+        if (isNaN(v)) v = def;
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function calculate() {
+        var atkModels = numVal("atkModels", 1, 30, 5);
+        var defModels = numVal("defModels", 1, 30, 5);
+        var W = numVal("wounds", 1, 20, 2);
+        var S = numVal("str", 1, 30, 4);
+        var T = numVal("tough", 1, 30, 4);
+        var bs = parseInt($("bs").value, 10);
+        var ap = parseInt($("ap").value, 10);
+        var save = parseInt($("save").value, 10);
+        var invuln = parseInt($("invuln").value, 10);
+        var fnp = parseInt($("fnp").value, 10);
+
+        var atkParsed = parseExpr($("atkExpr").value);
+        var dmgParsed = parseExpr($("dmgExpr").value);
+        var ok = true;
+        $("atkExpr").classList.toggle("invalid", !atkParsed);
+        $("dmgExpr").classList.toggle("invalid", !dmgParsed);
+        if (!atkParsed || !dmgParsed) ok = false;
+        $("atkExprInfo").textContent = atkParsed ? ("期待値 " + fmt(atkParsed.expected) + " 回／モデル") : "入力形式エラー（例: 2、D6、2D6+1）";
+        $("atkExprInfo").classList.toggle("err", !atkParsed);
+        $("dmgExprInfo").textContent = dmgParsed ? ("期待値 " + fmt(dmgParsed.expected)) : "入力形式エラー（例: 1、D6、D3+1）";
+        $("dmgExprInfo").classList.toggle("err", !dmgParsed);
+        $("errMsg").style.display = ok ? "none" : "block";
+        if (!ok) return;
+
+        /* ----- modifiers ----- */
+        var torrent = $("mTorrent").checked;
+        var heavy = $("mHeavy").checked;
+        var lethal = $("mLethal").checked;
+        var dev = $("mDev").checked;
+        var twin = $("mTwin").checked;
+        var lance = $("mLance").checked;
+        var blast = $("mBlast").checked;
+        var rapidOn = $("mRapid").checked;
+        var meltaOn = $("mMelta").checked;
+        var anti = parseInt($("mAnti").value, 10);
+        var critHitT = parseInt($("mCritHit").value, 10);
+        var hitReroll = $("mHitReroll").value;
+        var woundReroll = twin ? "all" : $("mWoundReroll").value;
+        var sustainedSel = $("mSustained").value;
+
+        var hitMod = Math.max(-1, Math.min(1, segState.segHitMod + (heavy ? 1 : 0)));
+        var woundMod = Math.max(-1, Math.min(1, segState.segWoundMod + (lance ? 1 : 0)));
+
+        /* ----- attacks count distribution ----- */
+        var perModelBonus = (blast ? Math.floor(defModels / 5) : 0) + (rapidOn ? extraState.rapid : 0);
+        var perModelDist = shiftDist(atkParsed.dist, perModelBonus);
+        var perModelExp = 0;
+        perModelDist.forEach(function (p, v) { perModelExp += v * p; });
+        var totalExp = perModelExp * atkModels;
+        // distribution of total attacks N (convolution, iid per model)
+        var nDist = [1];
+        for (var mi = 0; mi < atkModels; mi++) {
+          var nd = [];
+          for (var a = 0; a < nDist.length; a++) {
+            if (!nDist[a]) continue;
+            perModelDist.forEach(function (p, v) {
+              nd[a + v] = (nd[a + v] || 0) + nDist[a] * p;
+            });
+          }
+          nDist = nd;
+        }
+        var maxN = nDist.length - 1;
+
+        /* ----- hit roll ----- */
+        var h0, hn, hc;
+        if (torrent) { h0 = 0; hn = 1; hc = 0; }
+        else {
+          var hitSuccess = function (r) { return r === 6 || (r !== 1 && r + hitMod >= bs); };
+          var hP = d6Dist(hitSuccess, hitReroll);
+          h0 = 0; hn = 0; hc = 0;
+          for (var r = 1; r <= 6; r++) {
+            if (!hitSuccess(r)) h0 += hP[r];
+            else if (r >= critHitT) hc += hP[r];
+            else hn += hP[r];
+          }
+        }
+
+        /* ----- wound roll ----- */
+        var need = woundNeeded(S, T);
+        var critWoundT = anti > 0 ? anti : 6;
+        var woundSuccess = function (r) {
+          if (r === 1) return false;
+          if (anti > 0 && r >= anti) return true;
+          if (r === 6) return true;
+          return r + woundMod >= need;
+        };
+        var wP = d6Dist(woundSuccess, woundReroll);
+        var w0 = 0, wn = 0, wc = 0;
+        for (var r2 = 1; r2 <= 6; r2++) {
+          if (!woundSuccess(r2)) w0 += wP[r2];
+          else if (r2 >= critWoundT) wc += wP[r2];
+          else wn += wP[r2];
+        }
+        var wSucc = wn + wc;
+
+        /* ----- save ----- */
+        var armorT = save - ap; // ap is <= 0
+        var effSave = invuln > 0 ? Math.min(armorT, invuln) : armorT;
+        var saveFail = effSave >= 7 ? 1 : (effSave - 1) / 6;
+
+        /* ----- per-hit wound outcome: (normal instances, mortal instances) ----- */
+        // For one hit that rolls to wound:
+        var hitOutcome = {}; // "a,b" -> prob
+        function addOutcome(map, a, b, p) {
+          if (p <= 0) return;
+          var k = a + "," + b;
+          map[k] = (map[k] || 0) + p;
+        }
+        var baseOutcome = {};
+        addOutcome(baseOutcome, 0, 0, w0);
+        addOutcome(baseOutcome, 1, 0, wn * saveFail);
+        addOutcome(baseOutcome, 0, 0, wn * (1 - saveFail));
+        if (dev) addOutcome(baseOutcome, 0, 1, wc);
+        else { addOutcome(baseOutcome, 1, 0, wc * saveFail); addOutcome(baseOutcome, 0, 0, wc * (1 - saveFail)); }
+
+        /* sustained extra hits distribution */
+        var sustDist = null, sustExp = 0;
+        if (sustainedSel === "D3") { sustDist = { 1: 1 / 3, 2: 1 / 3, 3: 1 / 3 }; sustExp = 2; }
+        else if (sustainedSel !== "0") { var sv = parseInt(sustainedSel, 10); sustDist = {}; sustDist[sv] = 1; sustExp = sv; }
+
+        /* ----- per-attack (a,b) distribution ----- */
+        var atkOutcome = {};
+        addOutcome(atkOutcome, 0, 0, h0);
+        // normal hits
+        for (var k1 in baseOutcome) {
+          var parts1 = k1.split(","); addOutcome(atkOutcome, +parts1[0], +parts1[1], hn * baseOutcome[k1]);
+        }
+        // critical hits
+        if (hc > 0) {
+          var critBase = {};
+          if (lethal) {
+            addOutcome(critBase, 1, 0, saveFail);
+            addOutcome(critBase, 0, 0, 1 - saveFail);
+          } else {
+            critBase = baseOutcome;
+          }
+          if (!sustDist) {
+            for (var k2 in critBase) { var pp2 = k2.split(","); addOutcome(atkOutcome, +pp2[0], +pp2[1], hc * critBase[k2]); }
+          } else {
+            for (var kk in sustDist) {
+              var pk = sustDist[kk], kNum = parseInt(kk, 10);
+              // convolve baseOutcome kNum times
+              var conv = { "0,0": 1 };
+              for (var ci = 0; ci < kNum; ci++) {
+                var nconv = {};
+                for (var ca in conv) {
+                  var cap = ca.split(",");
+                  for (var cb in baseOutcome) {
+                    var cbp = cb.split(",");
+                    addOutcome(nconv, +cap[0] + +cbp[0], +cap[1] + +cbp[1], conv[ca] * baseOutcome[cb]);
+                  }
+                }
+                conv = nconv;
+              }
+              for (var kc in critBase) {
+                var kcp = kc.split(",");
+                for (var kx in conv) {
+                  var kxp = kx.split(",");
+                  addOutcome(atkOutcome, +kcp[0] + +kxp[0], +kcp[1] + +kxp[1], hc * pk * critBase[kc] * conv[kx]);
+                }
+              }
+            }
+          }
+        }
+
+        /* ----- expected intermediate stats (linearity) ----- */
+        var eHitsPerAtk = hn + hc + hc * sustExp;
+        var eWoundsPerAtk = (hn + (lethal ? 0 : hc)) * wSucc + (lethal ? hc : 0) + hc * sustExp * wSucc;
+        var eMortalPerAtk = dev ? ((hn + (lethal ? 0 : hc)) * wc + hc * sustExp * wc) : 0;
+        var eNormPerAtk = eWoundsPerAtk - eMortalPerAtk;
+        var eFailedSavesPerAtk = eNormPerAtk * saveFail;
+
+        /* ----- damage distribution ----- */
+        var dmgDist = shiftDist(dmgParsed.dist, meltaOn ? extraState.melta : 0);
+        var fnpPass = fnp > 0 ? (fnp - 1) / 6 : 1; // prob a wound point is NOT negated
+        var binomCache = {};
+        function binomFor(d) {
+          if (!binomCache[d]) binomCache[d] = binomDist(d, fnpPass);
+          return binomCache[d];
+        }
+
+        /* ----- state DP ----- */
+        // state index: killed * W + (hp - 1), killed in 0..M-1, hp in 1..W; absorbing = M * W
+        var M = defModels;
+        var ABS = M * W;
+        var nStates = ABS + 1;
+        function idx(killed, hp) { return killed * W + (hp - 1); }
+
+        var instCache = {};
+        function instanceTransitions(killed, hp, mortal) {
+          var key = killed + "|" + hp + "|" + (mortal ? 1 : 0);
+          if (instCache[key]) return instCache[key];
+          var out = [];
+          dmgDist.forEach(function (pd, d) {
+            var bd = binomFor(d);
+            for (var x = 0; x < bd.length; x++) {
+              var px = bd[x];
+              if (!px) continue;
+              var nk = killed, nh = hp, rem = x, wl = 0;
+              if (!mortal) {
+                if (x >= hp) { wl = hp; nk = killed + 1; nh = W; }
+                else { nh = hp - x; wl = x; }
+              } else {
+                while (rem > 0 && nk < M) {
+                  if (rem >= nh) { rem -= nh; wl += nh; nk++; nh = W; }
+                  else { nh -= rem; wl += rem; rem = 0; }
+                }
+              }
+              var ni = nk >= M ? ABS : idx(nk, nh);
+              out.push([ni, pd * px, wl]);
+            }
+          });
+          // merge duplicates
+          var merged = {}, order = [];
+          out.forEach(function (e) {
+            var mk = e[0] + "|" + e[2];
+            if (merged[mk]) merged[mk][1] += e[1];
+            else { merged[mk] = e; order.push(mk); }
+          });
+          var res = order.map(function (mk2) { return merged[mk2]; }).filter(function (e) { return e[1] > 1e-13; });
+          instCache[key] = res;
+          return res;
+        }
+
+        var atkTransCache = {};
+        function attackTransitions(s) {
+          if (atkTransCache[s]) return atkTransCache[s];
+          var res;
+          if (s === ABS) { res = { probs: { }, wl: 0 }; res.probs[ABS] = 1; atkTransCache[s] = res; return res; }
+          var probs = {}, wlExp = 0;
+          for (var key in atkOutcome) {
+            var pab = atkOutcome[key];
+            if (pab <= 0) continue;
+            var pr = key.split(",");
+            var a = +pr[0], b = +pr[1];
+            var local = {}; local[s] = 1;
+            var branchWl = 0;
+            var seq = [];
+            for (var i = 0; i < a; i++) seq.push(false); // normal instances first
+            for (var j = 0; j < b; j++) seq.push(true);  // then mortal instances
+            for (var si2 = 0; si2 < seq.length; si2++) {
+              var mortal = seq[si2];
+              var nl = {}, stepWl = 0;
+              for (var ls in local) {
+                var lp = local[ls], li = +ls;
+                if (lp <= 0) continue;
+                var trs;
+                if (li === ABS) trs = [[ABS, 1, 0]];
+                else trs = instanceTransitions(Math.floor(li / W), (li % W) + 1, mortal);
+                for (var ti = 0; ti < trs.length; ti++) {
+                  nl[trs[ti][0]] = (nl[trs[ti][0]] || 0) + lp * trs[ti][1];
+                  stepWl += lp * trs[ti][1] * trs[ti][2];
+                }
+              }
+              branchWl += stepWl;
+              local = nl;
+            }
+            for (var fs in local) probs[fs] = (probs[fs] || 0) + pab * local[fs];
+            wlExp += pab * branchWl;
+          }
+          res = { probs: probs, wl: wlExp };
+          atkTransCache[s] = res;
+          return res;
+        }
+
+        var F = new Float64Array(nStates);
+        F[idx(0, W)] = 1;
+        var ans = new Float64Array(nStates);
+        var WL = 0, ansWL = 0;
+        for (var step = 0; step <= maxN; step++) {
+          var pN = nDist[step] || 0;
+          if (pN > 0) {
+            for (var si = 0; si < nStates; si++) ans[si] += pN * F[si];
+            ansWL += pN * WL;
+          }
+          if (step === maxN) break;
+          var NF = new Float64Array(nStates);
+          var stepWl = 0;
+          for (var s2 = 0; s2 < nStates; s2++) {
+            var ps = F[s2];
+            if (ps < 1e-15) continue;
+            var tr = attackTransitions(s2);
+            stepWl += ps * tr.wl;
+            for (var ns in tr.probs) NF[+ns] += ps * tr.probs[ns];
+          }
+          WL += stepWl;
+          F = NF;
+        }
+
+        var killDist = [];
+        for (var k3 = 0; k3 < M; k3++) {
+          var sum = 0;
+          for (var h3 = 1; h3 <= W; h3++) sum += ans[idx(k3, h3)];
+          killDist.push(sum);
+        }
+        killDist.push(ans[ABS]);
+        var eKills = 0;
+        killDist.forEach(function (p, k4) { eKills += k4 * p; });
+        var wipe = ans[ABS];
+
+        /* ----- render ----- */
+        $("rKills").textContent = fmt(eKills);
+        $("rWipe").textContent = fmt(wipe * 100, 1);
+        $("mbKills").textContent = fmt(eKills);
+        $("mbWipe").textContent = fmt(wipe * 100, 1);
+        $("rAttacks").textContent = fmt(totalExp);
+        $("rHits").textContent = fmt(eHitsPerAtk * totalExp);
+        $("rWounds").textContent = fmt(eWoundsPerAtk * totalExp);
+        $("rSaves").textContent = fmt(eFailedSavesPerAtk * totalExp);
+        $("rDamage").textContent = fmt(ansWL);
+        $("rSurv").textContent = fmt(M - eKills);
+        $("rollInfo").innerHTML =
+          "ウーンズロール: <b>" + need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）　実効セーヴ: <b>" +
+          (effSave >= 7 ? "なし" : effSave + "+") + "</b>" +
+          (blast ? "　ブラストボーナス: <b>+" + Math.floor(defModels / 5) + "</b>" : "");
+
+        var rowsHtml = "";
+        var maxP = Math.max.apply(null, killDist.concat([0.001]));
+        killDist.forEach(function (p, k5) {
+          var pct = p * 100;
+          var label = k5 === M ? k5 + "体（全滅）" : k5 + "体";
+          rowsHtml += '<div class="dist-row' + (k5 === M && p > 0 ? " full" : "") + '">' +
+            '<span class="k">' + label + '</span>' +
+            '<span class="bar-track"><span class="bar" style="display:block;width:' + (p / maxP * 100).toFixed(1) + '%"></span></span>' +
+            '<span class="p">' + pct.toFixed(1) + '%</span></div>';
+        });
+        $("distRows").innerHTML = rowsHtml;
+      }
+
+      /* ---------- controls wiring ---------- */
+      var debounce = null;
+      function schedule() {
+        if (debounce) clearTimeout(debounce);
+        debounce = setTimeout(calculate, 120);
+      }
+      document.querySelectorAll("input, select").forEach(function (el) {
+        el.addEventListener("input", schedule);
+        el.addEventListener("change", schedule);
+      });
+      document.querySelectorAll("[data-step]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var parts = btn.getAttribute("data-step").split(":");
+          var input = $(parts[0]);
+          var v = (parseInt(input.value, 10) || 0) + parseInt(parts[1], 10);
+          var min = parseInt(input.min, 10), max = parseInt(input.max, 10);
+          input.value = Math.max(min, Math.min(max, v));
+          schedule();
+        });
+      });
+      document.querySelectorAll("[data-chips]").forEach(function (box) {
+        var target = box.getAttribute("data-chips");
+        box.querySelectorAll("button").forEach(function (b) {
+          b.addEventListener("click", function () { $(target).value = b.textContent; schedule(); });
+        });
+      });
+      document.querySelectorAll(".seg").forEach(function (seg) {
+        seg.querySelectorAll("button").forEach(function (b) {
+          b.addEventListener("click", function () {
+            seg.querySelectorAll("button").forEach(function (x) { x.classList.remove("sel"); });
+            b.classList.add("sel");
+            segState[seg.id] = parseInt(b.getAttribute("data-v"), 10);
+            schedule();
+          });
+        });
+      });
+      [["mRapid", "msRapid"], ["mMelta", "msMelta"]].forEach(function (pair) {
+        $(pair[0]).addEventListener("change", function () {
+          $(pair[1]).classList.toggle("on", $(pair[0]).checked);
+        });
+      });
+      document.querySelectorAll("[data-mstep]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var parts = btn.getAttribute("data-mstep").split(":");
+          var key = parts[0];
+          extraState[key] = Math.max(0, Math.min(9, extraState[key] + parseInt(parts[1], 10)));
+          $(key + "Val").textContent = extraState[key];
+          schedule();
+        });
+      });
+      $("resetBtn").addEventListener("click", function () { location.reload(); });
+
+      calculate();
+    </script>
+  </body>
+</html>
