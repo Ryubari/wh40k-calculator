@@ -135,6 +135,29 @@
       }
       .chips button:active { color: var(--accent-strong); border-color: var(--accent); }
 
+      /* modifier tabs */
+      .mod-lead { font-size: 12.5px; color: var(--ink-dim); margin: 0 0 10px; }
+      .mod-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
+      @media (min-width: 560px) { .mod-tabs { grid-template-columns: repeat(4, 1fr); } }
+      .mod-tab {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        min-height: 44px; padding: 6px 8px;
+        font: inherit; font-size: 13.5px; font-weight: 800; line-height: 1.2; text-align: center;
+        color: var(--ink-dim); background: var(--panel-2);
+        border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+      }
+      .mod-tab.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+      .mod-tab .badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 20px; height: 20px; padding: 0 5px;
+        font-size: 11px; font-weight: 900; line-height: 1;
+        color: #fff; background: var(--accent); border-radius: 999px;
+      }
+      .mod-tab.sel .badge { color: var(--accent-strong); background: #fff; }
+      .mod-tab .badge[hidden] { display: none; }
+      .mod-panel { padding-top: 2px; }
+      .mod-panel[hidden] { display: none; }
+
       /* modifier rows */
       .mod-row {
         display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -365,8 +388,15 @@
 
           <section class="card" aria-label="補正">
             <h2>補正 <span class="en">Modifiers</span></h2>
+            <p class="mod-lead">タブを選ぶと、その段階の補正が開きます。設定中の補正があるタブには件数が表示されます。</p>
+            <div class="mod-tabs" role="tablist" aria-label="補正の段階">
+              <button type="button" class="mod-tab sel" role="tab" aria-selected="true" aria-controls="panel-hit" id="tab-hit" data-panel="panel-hit">ヒット<span class="badge" id="badge-hit" hidden>0</span></button>
+              <button type="button" class="mod-tab" role="tab" aria-selected="false" aria-controls="panel-wound" id="tab-wound" data-panel="panel-wound">ウーンズ<span class="badge" id="badge-wound" hidden>0</span></button>
+              <button type="button" class="mod-tab" role="tab" aria-selected="false" aria-controls="panel-save" id="tab-save" data-panel="panel-save">セーヴ<span class="badge" id="badge-save" hidden>0</span></button>
+              <button type="button" class="mod-tab" role="tab" aria-selected="false" aria-controls="panel-other" id="tab-other" data-panel="panel-other">回数・ダメージ<span class="badge" id="badge-other" hidden>0</span></button>
+            </div>
 
-            <h3>ヒット段階</h3>
+            <div class="mod-panel active" id="panel-hit" role="tabpanel" aria-labelledby="tab-hit">
             <div class="mod-row">
               <div class="mod-name">噴射<span class="en">Torrent</span></div>
               <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mTorrent" /></label></div>
@@ -419,7 +449,8 @@
               </div>
             </div>
 
-            <h3>ウーンズ段階</h3>
+            </div>
+            <div class="mod-panel" id="panel-wound" role="tabpanel" aria-labelledby="tab-wound" hidden>
             <div class="mod-row">
               <div class="mod-name">ウーンズ修正<span class="en">Wound Modifier</span></div>
               <div class="mod-ctrl">
@@ -464,7 +495,19 @@
               </div>
             </div>
 
-            <h3>攻撃回数・ダメージ</h3>
+            </div>
+            <div class="mod-panel" id="panel-save" role="tabpanel" aria-labelledby="tab-save" hidden>
+            <div class="mod-row">
+              <div class="mod-name">遮蔽<span class="en">Benefit of Cover（アーマーセーヴに+1。ただしAP 0の攻撃に対しては、セーヴ3+以下のモデルには効果なし）</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mCover" /></label></div>
+            </div>
+            <div class="mod-row">
+              <div class="mod-name">遮蔽無効<span class="en">Ignores Cover（防御側の遮蔽の恩恵を無効化）</span></div>
+              <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mIgnoresCover" /></label></div>
+            </div>
+
+            </div>
+            <div class="mod-panel" id="panel-other" role="tabpanel" aria-labelledby="tab-other" hidden>
             <div class="mod-row">
               <div class="mod-name">ブラスト<span class="en">Blast（相手5モデルごとに攻撃回数＋1）</span></div>
               <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mBlast" /></label></div>
@@ -490,6 +533,7 @@
                 </span>
                 <label class="switch"><input type="checkbox" id="mMelta" /></label>
               </div>
+            </div>
             </div>
           </section>
 
@@ -663,6 +707,8 @@
         var twin = $("mTwin").checked;
         var lance = $("mLance").checked;
         var blast = $("mBlast").checked;
+        var cover = $("mCover").checked;
+        var ignoresCover = $("mIgnoresCover").checked;
         var rapidOn = $("mRapid").checked;
         var meltaOn = $("mMelta").checked;
         var anti = parseInt($("mAnti").value, 10);
@@ -673,6 +719,21 @@
 
         var hitMod = Math.max(-1, Math.min(1, segState.segHitMod + (heavy ? 1 : 0)));
         var woundMod = Math.max(-1, Math.min(1, segState.segWoundMod + (lance ? 1 : 0)));
+
+        /* ----- tab badges: count active modifiers per stage ----- */
+        (function () {
+          function setBadge(id, n) { var el = $(id); if (!el) return; el.textContent = n; el.hidden = n === 0; }
+          var hitCount = (torrent ? 1 : 0) + (heavy ? 1 : 0) + (segState.segHitMod !== 0 ? 1 : 0) +
+            (hitReroll !== "none" ? 1 : 0) + (critHitT !== 6 ? 1 : 0) + (lethal ? 1 : 0) + (sustainedSel !== "0" ? 1 : 0);
+          var woundCount = (segState.segWoundMod !== 0 ? 1 : 0) + (lance ? 1 : 0) +
+            ($("mWoundReroll").value !== "none" ? 1 : 0) + (twin ? 1 : 0) + (dev ? 1 : 0) + (anti !== 0 ? 1 : 0);
+          var saveCount = (cover ? 1 : 0) + (ignoresCover ? 1 : 0);
+          var otherCount = (blast ? 1 : 0) + (rapidOn ? 1 : 0) + (meltaOn ? 1 : 0);
+          setBadge("badge-hit", hitCount);
+          setBadge("badge-wound", woundCount);
+          setBadge("badge-save", saveCount);
+          setBadge("badge-other", otherCount);
+        })();
 
         /* ----- attacks count distribution ----- */
         var perModelBonus = (blast ? Math.floor(defModels / 5) : 0) + (rapidOn ? extraState.rapid : 0);
@@ -727,7 +788,11 @@
         var wSucc = wn + wc;
 
         /* ----- save ----- */
-        var armorT = save - ap; // ap is <= 0
+        // Benefit of Cover: +1 to the armour save (not invulnerable saves).
+        // No benefit if the weapon ignores cover, if the model has no save,
+        // or against AP 0 attacks when the model's Save is 3+ or better.
+        var coverApplies = cover && !ignoresCover && save <= 6 && !(ap === 0 && save <= 3);
+        var armorT = save - ap - (coverApplies ? 1 : 0); // ap is <= 0
         var effSave = invuln > 0 ? Math.min(armorT, invuln) : armorT;
         var saveFail = effSave >= 7 ? 1 : (effSave - 1) / 6;
 
@@ -945,6 +1010,8 @@
         $("rollInfo").innerHTML =
           "ウーンズロール: <b>" + need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）　実効セーヴ: <b>" +
           (effSave >= 7 ? "なし" : effSave + "+") + "</b>" +
+          (coverApplies ? "　遮蔽: <b>アーマーセーヴ+1</b>" : "") +
+          (cover && ignoresCover ? "　遮蔽: <b>遮蔽無効により無効化</b>" : "") +
           (blast ? "　ブラストボーナス: <b>+" + Math.floor(defModels / 5) + "</b>" : "");
 
         var rowsHtml = "";
@@ -1008,6 +1075,23 @@
           extraState[key] = Math.max(0, Math.min(9, extraState[key] + parseInt(parts[1], 10)));
           $(key + "Val").textContent = extraState[key];
           schedule();
+        });
+      });
+      /* ---------- modifier tabs ---------- */
+      document.querySelectorAll(".mod-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          document.querySelectorAll(".mod-tab").forEach(function (t) {
+            t.classList.remove("sel");
+            t.setAttribute("aria-selected", "false");
+          });
+          document.querySelectorAll(".mod-panel").forEach(function (p) {
+            p.classList.remove("active");
+            p.hidden = true;
+          });
+          tab.classList.add("sel");
+          tab.setAttribute("aria-selected", "true");
+          var panel = $(tab.getAttribute("data-panel"));
+          if (panel) { panel.classList.add("active"); panel.hidden = false; }
         });
       });
       $("resetBtn").addEventListener("click", function () { location.reload(); });
