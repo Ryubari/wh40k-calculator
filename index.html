@@ -1160,29 +1160,26 @@
         var F = new Float64Array(nStates);
         F[idx(0, startHp)] = 1;
         var ans = new Float64Array(nStates);
-        var WL = 0, ansWL = 0, WND = 0, ansWND = 0, FSV = 0, ansFS = 0;
+        var WL = 0, ansWL = 0, FSV = 0, ansFS = 0;
         for (var step = 0; step <= maxN; step++) {
           var pN = nDist[step] || 0;
           if (pN > 0) {
             for (var si = 0; si < nStates; si++) ans[si] += pN * F[si];
             ansWL += pN * WL;
-            ansWND += pN * WND;
             ansFS += pN * FSV;
           }
           if (step === maxN) break;
           var NF = new Float64Array(nStates);
-          var stepWl = 0, stepWnd = 0, stepFs = 0;
+          var stepWl = 0, stepFs = 0;
           for (var s2 = 0; s2 < nStates; s2++) {
             var ps = F[s2];
             if (ps < 1e-15) continue;
             var tr = attackTransitions(s2);
             stepWl += ps * tr.wl;
-            stepWnd += ps * tr.expW;
             stepFs += ps * tr.expFS;
             for (var ns in tr.probs) NF[+ns] += ps * tr.probs[ns];
           }
           WL += stepWl;
-          WND += stepWnd;
           FSV += stepFs;
           F = NF;
         }
@@ -1205,7 +1202,10 @@
         $("mbWipe").textContent = fmt(wipe * 100, 1);
         $("rAttacks").textContent = fmt(totalExp);
         $("rHits").textContent = fmt(eHitsPerAtk * totalExp);
-        $("rWounds").textContent = fmt(ansWND);
+        // Wounds shown is the plain expectation (attacks × wound success
+        // chance), like Hits above — not the DP accumulation, which stops
+        // counting once the unit is wiped and so reads low.
+        $("rWounds").textContent = fmt(outcomeReg.eWounds * totalExp);
         $("rSaves").textContent = fmt(ansFS);
         $("rDamage").textContent = fmt(ansWL);
         $("rSurv").textContent = fmt(M - eKills);
