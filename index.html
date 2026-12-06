@@ -382,6 +382,11 @@
                 <div class="hint">1モデルが倒れるまでに失う傷の数。全滅確率の計算に使います。</div>
               </div>
               <div class="field">
+                <label class="lbl" for="firstRemain">最初の1体の残り傷 <span class="en">First Model's Remaining Wounds</span></label>
+                <input type="number" id="firstRemain" value="" placeholder="満タン" min="1" max="20" inputmode="numeric" />
+                <div class="hint">ユニットが既に傷を負っている場合に、最初の1体の残り傷を入力します。空欄の場合は満タンの傷から開始します。ダメージはこのモデルから割り当てられます。</div>
+              </div>
+              <div class="field">
                 <label class="lbl" for="tough">耐久 <span class="en">Toughness</span></label>
                 <div class="stepper">
                   <button type="button" data-step="tough:-1" aria-label="耐久を減らす">−</button>
@@ -457,8 +462,21 @@
                     <button type="button" data-step="specTough:1" aria-label="例外モデルの耐久を増やす">＋</button>
                   </div>
                 </div>
+                <div class="field">
+                  <label class="lbl" for="specFnp">例外モデルの痛みを知らぬ者 <span class="en">Feel No Pain</span></label>
+                  <select id="specFnp">
+                    <option value="common" selected>ユニット共通</option>
+                    <option value="0">なし</option>
+                    <option value="2">2+</option>
+                    <option value="3">3+</option>
+                    <option value="4">4+</option>
+                    <option value="5">5+</option>
+                    <option value="6">6+</option>
+                  </select>
+                  <div class="hint">例外モデルだけが持つ場合は、防御側の「痛みを知らぬ者」を「なし」のまま、ここで値を選びます。</div>
+                </div>
               </div>
-              <div class="hint">ONにすると、モデル数のうち最後の1体がこの傷・耐久を持つものとして計算します。ダメージは通常モデルから先に割り振られ、ウーンズロールはその時点で対象になっているモデルの耐久に対して行います。セーヴと痛みを知らぬ者はユニット共通です。</div>
+              <div class="hint">ONにすると、モデル数のうち最後の1体がこの傷・耐久を持つものとして計算します。ダメージは通常モデルから先に割り振られ、ウーンズロールはその時点で対象になっているモデルの耐久に対して行います。セーヴはユニット共通です。痛みを知らぬ者は、例外モデルだけ別の値を設定できます（「ユニット共通」を選ぶと防御側の設定に従います）。</div>
             </div>
           </section>
 
@@ -764,6 +782,9 @@
         var save = parseInt($("save").value, 10);
         var invuln = parseInt($("invuln").value, 10);
         var fnp = parseInt($("fnp").value, 10);
+        var specFnpRaw = $("specFnp").value;
+        var specFnp = specFnpRaw === "common" ? fnp : parseInt(specFnpRaw, 10);
+        var firstRemainRaw = $("firstRemain").value.replace(/\s+/g, "");
 
         var atkParsed = parseExpr($("atkExpr").value);
         var dmgParsed = parseExpr($("dmgExpr").value);
@@ -975,11 +996,16 @@
             dmgDistCut.set(cd, (dmgDistCut.get(cd) || 0) + p);
           });
         }
-        var fnpPass = fnp > 0 ? (fnp - 1) / 6 : 1; // prob a wound point is NOT negated
+        // prob a wound point is NOT negated by Feel No Pain, per model group:
+        // regular models use the unit value; the special (last) model uses its
+        // own value when one is set, otherwise it follows the unit value.
+        var fnpPassReg = fnp > 0 ? (fnp - 1) / 6 : 1;
+        var fnpPassSpec = specFnp > 0 ? (specFnp - 1) / 6 : 1;
         var binomCache = {};
-        function binomFor(d) {
-          if (!binomCache[d]) binomCache[d] = binomDist(d, fnpPass);
-          return binomCache[d];
+        function binomFor(d, pass) {
+          var bk = d + "|" + pass;
+          if (!binomCache[bk]) binomCache[bk] = binomDist(d, pass);
+          return binomCache[bk];
         }
 
         /* ----- state DP ----- */
@@ -1003,29 +1029,66 @@
         }
 
         var instCache = {};
+        function passFor(killedIdx) {
+          return (specialOn && killedIdx === M - 1) ? fnpPassSpec : fnpPassReg;
+        }
         function instanceTransitions(killed, hp, mortal) {
           var key = killed + "|" + hp + "|" + (mortal ? 1 : 0);
           if (instCache[key]) return instCache[key];
           var out = [];
-          (mortal ? dmgDist : dmgDistCut).forEach(function (pd, d) {
-            var bd = binomFor(d);
-            for (var x = 0; x < bd.length; x++) {
-              var px = bd[x];
-              if (!px) continue;
-              var nk = killed, nh = hp, rem = x, wl = 0;
-              if (!mortal) {
+          if (!mortal) {
+            // Normal damage does not spill: every point targets the current
+            // model, so that model's own Feel No Pain applies throughout.
+            var bdPass = passFor(killed);
+            dmgDistCut.forEach(function (pd, d) {
+              var bd = binomFor(d, bdPass);
+              for (var x = 0; x < bd.length; x++) {
+                var px = bd[x];
+                if (!px) continue;
+                var nk = killed, nh = hp, wl = 0;
                 if (x >= hp) { wl = hp; nk = killed + 1; nh = nk < M ? modelW[nk] : hp; }
                 else { nh = hp - x; wl = x; }
-              } else {
-                while (rem > 0 && nk < M) {
-                  if (rem >= nh) { rem -= nh; wl += nh; nk++; nh = nk < M ? modelW[nk] : 0; }
-                  else { nh -= rem; wl += rem; rem = 0; }
-                }
+                var ni = nk >= M ? ABS : idx(nk, nh);
+                out.push([ni, pd * px, wl]);
               }
-              var ni = nk >= M ? ABS : idx(nk, nh);
-              out.push([ni, pd * px, wl]);
-            }
-          });
+            });
+          } else {
+            // Mortal wounds spill from model to model. Feel No Pain is rolled
+            // point by point against the model that would lose each point, so
+            // a spill that reaches the special model uses its own FNP value.
+            dmgDist.forEach(function (pd, d) {
+              var cur = {};
+              cur[killed + "|" + hp + "|0"] = 1;
+              for (var pi = 0; pi < d; pi++) {
+                var nxt = {};
+                for (var ck in cur) {
+                  var cp = cur[ck];
+                  if (!cp) continue;
+                  var cparts = ck.split("|");
+                  var cnk = +cparts[0], cnh = +cparts[1], cwl = +cparts[2];
+                  if (cnk >= M) { nxt[ck] = (nxt[ck] || 0) + cp; continue; }
+                  var passP = passFor(cnk);
+                  var negP = 1 - passP;
+                  if (negP > 0) nxt[ck] = (nxt[ck] || 0) + cp * negP;
+                  if (passP > 0) {
+                    var nnk = cnk, nnh = cnh - 1, nwl = cwl + 1;
+                    if (nnh <= 0) { nnk = cnk + 1; nnh = nnk < M ? modelW[nnk] : 0; }
+                    var nkey = nnk + "|" + nnh + "|" + nwl;
+                    nxt[nkey] = (nxt[nkey] || 0) + cp * passP;
+                  }
+                }
+                cur = nxt;
+              }
+              for (var fk in cur) {
+                var fp = cur[fk];
+                if (!fp) continue;
+                var fparts = fk.split("|");
+                var fnk = +fparts[0], fnh = +fparts[1], fwl = +fparts[2];
+                var ni2 = fnk >= M ? ABS : idx(fnk, fnh);
+                out.push([ni2, pd * fp, fwl]);
+              }
+            });
+          }
           // merge duplicates
           var merged = {}, order = [];
           out.forEach(function (e) {
@@ -1082,8 +1145,20 @@
           return res;
         }
 
+        // The unit may already be wounded: the first model can start below
+        // its full Wounds. An empty field means it starts at full Wounds.
+        // This is independent of the special model, which is the last model.
+        var startHp = modelW[0];
+        var firstRemainInvalid = false;
+        if (firstRemainRaw !== "") {
+          var frv = parseInt(firstRemainRaw, 10);
+          if (isNaN(frv) || frv < 1 || frv > modelW[0]) firstRemainInvalid = true;
+          if (!isNaN(frv)) startHp = Math.max(1, Math.min(modelW[0], frv));
+        }
+        $("firstRemain").classList.toggle("invalid", firstRemainInvalid);
+
         var F = new Float64Array(nStates);
-        F[idx(0, modelW[0])] = 1;
+        F[idx(0, startHp)] = 1;
         var ans = new Float64Array(nStates);
         var WL = 0, ansWL = 0, WND = 0, ansWND = 0, FSV = 0, ansFS = 0;
         for (var step = 0; step <= maxN; step++) {
@@ -1137,6 +1212,8 @@
         $("rollInfo").innerHTML =
           "ウーンズロール: <b>" + outcomeReg.need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）" +
           (specialOn ? "　例外モデル: <b>" + outcomeSpec.need + "+</b>（耐久" + specT + "／傷" + specW + "）" : "") +
+          (specialOn && specFnpRaw !== "common" ? "　例外モデルの痛みを知らぬ者: <b>" + (specFnp > 0 ? specFnp + "+" : "なし") + "</b>" : "") +
+          (startHp < modelW[0] ? "　開始時: <b>最初の1体は残り傷" + startHp + "</b>（既に傷を負った状態から開始）" : "") +
           "　実効セーヴ: <b>" +
           (effSave >= 7 ? "なし" : effSave + "+") + "</b>" +
           (coverApplies ? "　遮蔽: <b>アーマーセーヴ+1</b>" : "") +
