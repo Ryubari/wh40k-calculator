@@ -263,8 +263,39 @@
       .reset-btn:active { background: var(--panel-2); }
       .err-msg { color: var(--accent); font-weight: 700; font-size: 13px; margin: 6px 0; display: none; }
 
+      /* saved settings (history / presets) */
+      .preset-save { display: flex; gap: 8px; align-items: stretch; }
+      .preset-save input { flex: 1 1 auto; min-width: 0; }
+      .preset-save button {
+        flex: 0 0 auto; min-height: 42px; padding: 6px 16px;
+        font: inherit; font-size: 14px; font-weight: 800;
+        color: var(--accent-ink); background: var(--accent);
+        border: 1px solid var(--accent); border-radius: 7px; cursor: pointer;
+      }
+      .preset-save button:active { background: var(--accent-strong); }
+      .preset-list { margin-top: 6px; }
+      .preset-empty { font-size: 13px; color: var(--ink-dim); margin: 10px 0 2px; }
+      .preset-row {
+        display: flex; align-items: center; gap: 8px;
+        padding: 9px 0; border-bottom: 1px dashed var(--line);
+      }
+      .preset-row:last-child { border-bottom: none; }
+      .preset-meta { flex: 1 1 auto; min-width: 0; }
+      .preset-name { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+      .preset-sub { font-size: 11.5px; color: var(--ink-dim); overflow-wrap: anywhere; }
+      .preset-btns { flex: 0 0 auto; display: flex; gap: 6px; }
+      .preset-btns button {
+        min-height: 38px; padding: 4px 12px;
+        font: inherit; font-size: 13px; font-weight: 700;
+        color: var(--ink); background: var(--panel-2);
+        border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+      }
+      .preset-btns button:active { background: var(--bar-track); }
+      .preset-btns button.danger { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+
       .mobile-bar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+        pointer-events: none;
         display: flex; justify-content: space-around; align-items: center; gap: 8px;
         background: var(--panel); border-top: 2px solid var(--accent);
         padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
@@ -629,6 +660,16 @@
               </div>
             </div>
             </div>
+          </section>
+
+          <section class="card" aria-label="保存した設定">
+            <h2>履歴・プリセット <span class="en">Saved Settings</span></h2>
+            <div class="preset-save">
+              <input type="text" id="presetName" placeholder="名前（空欄なら日時で自動命名）" autocomplete="off" maxlength="60" aria-label="プリセットの名前" />
+              <button type="button" id="presetSaveBtn">現在の設定を保存</button>
+            </div>
+            <div class="hint">攻撃側・防御側・補正の全入力をそのまま保存します。同じ名前で保存すると上書きされます。保存先はこのブラウザ内で、最大30件まで残ります。</div>
+            <div class="preset-list" id="presetList"></div>
           </section>
 
           <button type="button" class="reset-btn" id="resetBtn">入力を初期値に戻す</button>
@@ -1348,6 +1389,157 @@
         });
       });
       $("resetBtn").addEventListener("click", function () { location.reload(); });
+
+      /* ---------- saved settings (history / presets, stored in this browser) ---------- */
+      var PRESET_KEY = "wh40k-calc-presets-v1";
+      var PRESET_MAX = 30;
+      var FIELD_IDS = [
+        "atkModels", "atkExpr", "bs", "str", "ap", "dmgExpr",
+        "defModels", "wounds", "firstRemain", "tough", "save", "invuln", "fnp",
+        "specWounds", "specTough", "specFnp",
+        "mDmgMinus1", "mDmgHalf", "mSpecial",
+        "mTorrent", "mHeavy", "mLethal", "mSustained", "mHitReroll", "mCritHit",
+        "mLance", "mWoundReroll", "mTwin", "mDev", "mAnti",
+        "mCover", "mIgnoresCover", "mBlast", "mRapid", "mMelta"
+      ];
+      var storageOk = true;
+      function loadPresets() {
+        try {
+          var raw = window.localStorage.getItem(PRESET_KEY);
+          if (!raw) return [];
+          var arr = JSON.parse(raw);
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { storageOk = false; return []; }
+      }
+      function storePresets(list) {
+        try { window.localStorage.setItem(PRESET_KEY, JSON.stringify(list)); }
+        catch (e) { storageOk = false; }
+      }
+      function snapshotState() {
+        var fields = {};
+        FIELD_IDS.forEach(function (id) {
+          var el = $(id);
+          if (!el) return;
+          fields[id] = el.type === "checkbox" ? !!el.checked : el.value;
+        });
+        return { fields: fields, seg: { segHitMod: segState.segHitMod, segWoundMod: segState.segWoundMod }, extra: { rapid: extraState.rapid, melta: extraState.melta } };
+      }
+      function applyState(state) {
+        if (!state || !state.fields) return;
+        FIELD_IDS.forEach(function (id) {
+          var el = $(id);
+          if (!el || !(id in state.fields)) return;
+          if (el.type === "checkbox") el.checked = !!state.fields[id];
+          else el.value = state.fields[id];
+        });
+        if (state.seg) {
+          ["segHitMod", "segWoundMod"].forEach(function (sid) {
+            if (typeof state.seg[sid] === "number") segState[sid] = state.seg[sid];
+          });
+        }
+        if (state.extra) {
+          if (typeof state.extra.rapid === "number") extraState.rapid = state.extra.rapid;
+          if (typeof state.extra.melta === "number") extraState.melta = state.extra.melta;
+        }
+        // resync controls whose visible state is driven outside the inputs
+        document.querySelectorAll(".seg").forEach(function (seg) {
+          seg.querySelectorAll("button").forEach(function (b) {
+            b.classList.toggle("sel", parseInt(b.getAttribute("data-v"), 10) === segState[seg.id]);
+          });
+        });
+        $("rapidVal").textContent = extraState.rapid;
+        $("meltaVal").textContent = extraState.melta;
+        $("msRapid").classList.toggle("on", $("mRapid").checked);
+        $("msMelta").classList.toggle("on", $("mMelta").checked);
+        $("specialFields").hidden = !$("mSpecial").checked;
+        calculate();
+      }
+      function escHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function presetSummary(f) {
+        function selText(id) {
+          var v = f[id];
+          var src = $(id);
+          if (!src) return v;
+          for (var i = 0; i < src.options.length; i++) {
+            if (src.options[i].value === String(v)) return src.options[i].textContent;
+          }
+          return v;
+        }
+        var mods = 0;
+        ["mTorrent", "mHeavy", "mLethal", "mDev", "mTwin", "mLance", "mCover", "mIgnoresCover", "mBlast", "mRapid", "mMelta", "mDmgMinus1", "mDmgHalf", "mSpecial"].forEach(function (id) { if (f[id]) mods++; });
+        if (f.mSustained && f.mSustained !== "0") mods++;
+        if (f.mAnti && f.mAnti !== "0") mods++;
+        if (f.mHitReroll && f.mHitReroll !== "none") mods++;
+        if (f.mWoundReroll && f.mWoundReroll !== "none") mods++;
+        return "攻 " + f.atkModels + "体（攻撃" + f.atkExpr + "／命中" + selText("bs") + "／攻" + f.str + "／" + selText("ap") + "／ダメ" + f.dmgExpr + "）" +
+          " → 防 " + f.defModels + "体（傷" + f.wounds + "／耐" + f.tough + "／セーヴ" + selText("save") + "）" +
+          (mods > 0 ? "　補正 " + mods + "件" : "");
+      }
+      var pendingDeleteId = null;
+      function renderPresets() {
+        var box = $("presetList");
+        var list = loadPresets();
+        if (!storageOk) {
+          box.innerHTML = '<p class="preset-empty">このブラウザでは保存機能が使えません（ストレージが無効です）。</p>';
+          return;
+        }
+        if (!list.length) {
+          box.innerHTML = '<p class="preset-empty">保存された設定はまだありません。「現在の設定を保存」で残せます。</p>';
+          return;
+        }
+        var html = "";
+        list.forEach(function (p) {
+          var d = new Date(p.ts);
+          var when = d.toLocaleDateString("ja-JP") + " " + d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+          var del = pendingDeleteId === p.id;
+          html += '<div class="preset-row">' +
+            '<div class="preset-meta"><div class="preset-name">' + escHtml(p.name) + '</div>' +
+            '<div class="preset-sub">' + escHtml(when) + "　" + escHtml(presetSummary(p.state.fields)) + '</div></div>' +
+            '<div class="preset-btns">' +
+            '<button type="button" data-preset-load="' + p.id + '">呼び出し</button>' +
+            '<button type="button" data-preset-del="' + p.id + '"' + (del ? ' class="danger"' : "") + '>' + (del ? "本当に削除" : "削除") + '</button>' +
+            '</div></div>';
+        });
+        box.innerHTML = html;
+        box.querySelectorAll("[data-preset-load]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-preset-load");
+            var found = null;
+            loadPresets().forEach(function (p) { if (String(p.id) === id) found = p; });
+            if (found) { pendingDeleteId = null; applyState(found.state); renderPresets(); }
+          });
+        });
+        box.querySelectorAll("[data-preset-del]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-preset-del");
+            if (pendingDeleteId !== id) { pendingDeleteId = id; renderPresets(); return; }
+            pendingDeleteId = null;
+            storePresets(loadPresets().filter(function (p) { return String(p.id) !== id; }));
+            renderPresets();
+          });
+        });
+      }
+      $("presetSaveBtn").addEventListener("click", function () {
+        var name = $("presetName").value.replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+        var now = new Date();
+        if (!name) name = now.toLocaleDateString("ja-JP") + " " + now.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) + " の設定";
+        var list = loadPresets();
+        var existing = -1;
+        list.forEach(function (p, i) { if (p.name === name) existing = i; });
+        var entry = { id: String(now.getTime()), name: name, ts: now.getTime(), state: snapshotState() };
+        if (existing >= 0) list.splice(existing, 1);
+        list.unshift(entry);
+        if (list.length > PRESET_MAX) list = list.slice(0, PRESET_MAX);
+        storePresets(list);
+        $("presetName").value = "";
+        pendingDeleteId = null;
+        renderPresets();
+      });
+      renderPresets();
 
       calculate();
     </script>
