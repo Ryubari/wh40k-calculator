@@ -966,9 +966,13 @@
           }
 
           var eWounds = (hn + (lethal ? 0 : hc)) * wSucc + (lethal ? hc : 0) + hc * sustExp * wSucc;
-          var eFailed = 0;
-          for (var kf in atkOutcome) eFailed += atkOutcome[kf] * (+kf.split(",")[0]);
-          return { outcome: atkOutcome, need: need, eWounds: eWounds, eFailed: eFailed };
+          var eFailed = 0, eMortal = 0;
+          for (var kf in atkOutcome) {
+            var kfp = kf.split(",");
+            eFailed += atkOutcome[kf] * (+kfp[0]);
+            eMortal += atkOutcome[kf] * (+kfp[1]);
+          }
+          return { outcome: atkOutcome, need: need, eWounds: eWounds, eFailed: eFailed, eMortal: eMortal };
         }
 
         var outcomeReg = buildAttackOutcome(T);
@@ -996,6 +1000,12 @@
             dmgDistCut.set(cd, (dmgDistCut.get(cd) || 0) + p);
           });
         }
+        // expected damage per instance, raw (mortal wounds) and after any
+        // damage reduction (normal instances)
+        var expDmgRaw = 0;
+        dmgDist.forEach(function (p, d) { expDmgRaw += d * p; });
+        var expDmgCut = 0;
+        dmgDistCut.forEach(function (p, d) { expDmgCut += d * p; });
         // prob a wound point is NOT negated by Feel No Pain, per model group:
         // regular models use the unit value; the special (last) model uses its
         // own value when one is set, otherwise it follows the unit value.
@@ -1206,8 +1216,17 @@
         // chance), like Hits above — not the DP accumulation, which stops
         // counting once the unit is wiped and so reads low.
         $("rWounds").textContent = fmt(outcomeReg.eWounds * totalExp);
-        $("rSaves").textContent = fmt(ansFS);
-        $("rDamage").textContent = fmt(ansWL);
+        // Failed saves and damage are shown as plain expectations too
+        // (per-attack expectation × total attacks), like Hits and Wounds
+        // above — not the DP accumulations (ansFS / ansWL), which stop
+        // counting once the unit is wiped and discard damage that overflows
+        // a single model's wounds. Damage = failed saves × expected damage
+        // per instance (after any damage reduction) + mortal-wound
+        // instances × expected damage, with every point subject to Feel No
+        // Pain. It is not capped by the unit's total wounds, so the figure
+        // can exceed the unit's total HP.
+        $("rSaves").textContent = fmt(outcomeReg.eFailed * totalExp);
+        $("rDamage").textContent = fmt(totalExp * fnpPassReg * (outcomeReg.eFailed * expDmgCut + outcomeReg.eMortal * expDmgRaw));
         $("rSurv").textContent = fmt(M - eKills);
         $("rollInfo").innerHTML =
           "ウーンズロール: <b>" + outcomeReg.need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）" +
