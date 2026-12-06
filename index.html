@@ -22,8 +22,24 @@
         --shadow: 0 1px 3px rgba(30, 24, 12, .14);
         color-scheme: light;
       }
+      /* Dark palette: used when the user picks dark manually, or when the
+         system prefers dark and no manual choice has been made. */
+      :root[data-theme="dark"] {
+        --bg: #131110;
+        --panel: #1d1a17;
+        --panel-2: #26221e;
+        --ink: #ece5d3;
+        --ink-dim: #a79c86;
+        --line: #3d372e;
+        --accent: #c93a32;
+        --accent-strong: #e0524a;
+        --bar-track: #38322a;
+        --field-bg: #17140f;
+        --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+        color-scheme: dark;
+      }
       @media (prefers-color-scheme: dark) {
-        :root {
+        :root:not([data-theme="light"]) {
           --bg: #131110;
           --panel: #1d1a17;
           --panel-2: #26221e;
@@ -39,7 +55,7 @@
         }
       }
       * { box-sizing: border-box; }
-      html { -webkit-text-size-adjust: 100%; }
+      html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: 110px; }
       body {
         margin: 0;
         background: var(--bg);
@@ -52,7 +68,19 @@
       @media (min-width: 900px) { body { padding-bottom: 24px; } }
 
       .wrap { max-width: 1140px; margin: 0 auto; padding: 18px 14px 8px; }
-      header.page-head { margin: 4px 2px 16px; }
+      header.page-head { margin: 4px 2px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 12px; flex-wrap: wrap; }
+      .head-main { flex: 1 1 0; min-width: 0; }
+      .theme-btn {
+        flex: 0 0 auto;
+        display: inline-flex; align-items: center; gap: 7px;
+        min-height: 40px; padding: 6px 13px; margin-top: 2px;
+        font: inherit; font-size: 13px; font-weight: 800;
+        color: var(--ink); background: var(--panel);
+        border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+        box-shadow: var(--shadow);
+      }
+      .theme-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
+      .theme-btn:active { background: var(--panel-2); }
       header.page-head h1 {
         font-family: "Meiryo UI", Meiryo, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif;
         font-weight: 800;
@@ -60,7 +88,7 @@
         margin: 0 0 2px;
         letter-spacing: .02em;
       }
-      header.page-head p { margin: 0; color: var(--ink-dim); font-size: 13px; }
+      header.page-head p { margin: 0; color: var(--ink-dim); font-size: 13px; flex: 1 1 100%; }
 
       .layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
       @media (min-width: 900px) {
@@ -246,13 +274,25 @@
       .mobile-bar .mb .cap { font-size: 10.5px; color: var(--ink-dim); font-weight: 700; }
       .mobile-bar .mb .v { font-size: 21px; font-weight: 900; color: var(--accent-strong); font-variant-numeric: tabular-nums; line-height: 1.2; }
       @media (min-width: 900px) { .mobile-bar { display: none; } }
+      /* defender special (attached character) model */
+      .special-box { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 4px; }
+      .special-fields { margin-top: 10px; }
+      .special-fields[hidden] { display: none; }
+
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
     </style>
   </head>
   <body>
     <div class="wrap">
       <header class="page-head">
-        <h1>Warhammer 40,000 期待値計算</h1>
+        <div class="head-main">
+          <h1>Warhammer 40,000 期待値計算</h1>
+        </div>
+        <button type="button" class="theme-btn" id="themeBtn" aria-pressed="false" aria-label="ライト／ダーク表示を切り替える">
+          <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <span id="themeLabel">ダーク</span>
+        </button>
         <p>射撃・格闘の攻撃を確率分布で計算し、倒せるモデル数の期待値と全滅確率を出します。</p>
       </header>
 
@@ -383,6 +423,31 @@
                 </select>
                 <div class="hint">失うウーンズ1点ごとにロールし、成功した点は無効化します。</div>
               </div>
+            </div>
+            <div class="special-box">
+              <div class="mod-row">
+                <div class="mod-name">例外モデル（指揮官など）<span class="en">Special Model — ユニット内の1体だけ傷・耐久が違う場合</span></div>
+                <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mSpecial" /></label></div>
+              </div>
+              <div class="grid special-fields" id="specialFields" hidden>
+                <div class="field">
+                  <label class="lbl" for="specWounds">例外モデルの傷（Wounds）</label>
+                  <div class="stepper">
+                    <button type="button" data-step="specWounds:-1" aria-label="例外モデルの傷を減らす">−</button>
+                    <input type="number" id="specWounds" value="3" min="1" max="20" inputmode="numeric" />
+                    <button type="button" data-step="specWounds:1" aria-label="例外モデルの傷を増やす">＋</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="lbl" for="specTough">例外モデルの耐久（Toughness）</label>
+                  <div class="stepper">
+                    <button type="button" data-step="specTough:-1" aria-label="例外モデルの耐久を減らす">−</button>
+                    <input type="number" id="specTough" value="5" min="1" max="30" inputmode="numeric" />
+                    <button type="button" data-step="specTough:1" aria-label="例外モデルの耐久を増やす">＋</button>
+                  </div>
+                </div>
+              </div>
+              <div class="hint">ONにすると、モデル数のうち最後の1体がこの傷・耐久を持つものとして計算します。ダメージは通常モデルから先に割り振られ、ウーンズロールはその時点で対象になっているモデルの耐久に対して行います。セーヴと痛みを知らぬ者はユニット共通です。</div>
             </div>
           </section>
 
@@ -680,6 +745,9 @@
         var W = numVal("wounds", 1, 20, 2);
         var S = numVal("str", 1, 30, 4);
         var T = numVal("tough", 1, 30, 4);
+        var specialOn = $("mSpecial").checked;
+        var specW = numVal("specWounds", 1, 20, 3);
+        var specT = numVal("specTough", 1, 30, 5);
         var bs = parseInt($("bs").value, 10);
         var ap = parseInt($("ap").value, 10);
         var save = parseInt($("save").value, 10);
@@ -769,24 +837,6 @@
           }
         }
 
-        /* ----- wound roll ----- */
-        var need = woundNeeded(S, T);
-        var critWoundT = anti > 0 ? anti : 6;
-        var woundSuccess = function (r) {
-          if (r === 1) return false;
-          if (anti > 0 && r >= anti) return true;
-          if (r === 6) return true;
-          return r + woundMod >= need;
-        };
-        var wP = d6Dist(woundSuccess, woundReroll);
-        var w0 = 0, wn = 0, wc = 0;
-        for (var r2 = 1; r2 <= 6; r2++) {
-          if (!woundSuccess(r2)) w0 += wP[r2];
-          else if (r2 >= critWoundT) wc += wP[r2];
-          else wn += wP[r2];
-        }
-        var wSucc = wn + wc;
-
         /* ----- save ----- */
         // Benefit of Cover: +1 to the armour save (not invulnerable saves).
         // No benefit if the weapon ignores cover, if the model has no save,
@@ -796,77 +846,100 @@
         var effSave = invuln > 0 ? Math.min(armorT, invuln) : armorT;
         var saveFail = effSave >= 7 ? 1 : (effSave - 1) / 6;
 
-        /* ----- per-hit wound outcome: (normal instances, mortal instances) ----- */
-        // For one hit that rolls to wound:
-        var hitOutcome = {}; // "a,b" -> prob
+        /* ----- per-hit wound outcome helper: outcomes are (normal instances, mortal instances) ----- */
         function addOutcome(map, a, b, p) {
           if (p <= 0) return;
           var k = a + "," + b;
           map[k] = (map[k] || 0) + p;
         }
-        var baseOutcome = {};
-        addOutcome(baseOutcome, 0, 0, w0);
-        addOutcome(baseOutcome, 1, 0, wn * saveFail);
-        addOutcome(baseOutcome, 0, 0, wn * (1 - saveFail));
-        if (dev) addOutcome(baseOutcome, 0, 1, wc);
-        else { addOutcome(baseOutcome, 1, 0, wc * saveFail); addOutcome(baseOutcome, 0, 0, wc * (1 - saveFail)); }
 
         /* sustained extra hits distribution */
         var sustDist = null, sustExp = 0;
         if (sustainedSel === "D3") { sustDist = { 1: 1 / 3, 2: 1 / 3, 3: 1 / 3 }; sustExp = 2; }
         else if (sustainedSel !== "0") { var sv = parseInt(sustainedSel, 10); sustDist = {}; sustDist[sv] = 1; sustExp = sv; }
 
-        /* ----- per-attack (a,b) distribution ----- */
-        var atkOutcome = {};
-        addOutcome(atkOutcome, 0, 0, h0);
-        // normal hits
-        for (var k1 in baseOutcome) {
-          var parts1 = k1.split(","); addOutcome(atkOutcome, +parts1[0], +parts1[1], hn * baseOutcome[k1]);
-        }
-        // critical hits
-        if (hc > 0) {
-          var critBase = {};
-          if (lethal) {
-            addOutcome(critBase, 1, 0, saveFail);
-            addOutcome(critBase, 0, 0, 1 - saveFail);
-          } else {
-            critBase = baseOutcome;
+        /* ----- per-attack (a,b) distribution, built per target toughness -----
+           Regular models use Toughness T; the special model (when enabled) is
+           the last model in the unit and uses its own Toughness, so the wound
+           roll is made against whichever model is currently being damaged. */
+        function buildAttackOutcome(Tt) {
+          var need = woundNeeded(S, Tt);
+          var critWoundT = anti > 0 ? anti : 6;
+          var woundSuccess = function (r) {
+            if (r === 1) return false;
+            if (anti > 0 && r >= anti) return true;
+            if (r === 6) return true;
+            return r + woundMod >= need;
+          };
+          var wP = d6Dist(woundSuccess, woundReroll);
+          var w0 = 0, wn = 0, wc = 0;
+          for (var r2 = 1; r2 <= 6; r2++) {
+            if (!woundSuccess(r2)) w0 += wP[r2];
+            else if (r2 >= critWoundT) wc += wP[r2];
+            else wn += wP[r2];
           }
-          if (!sustDist) {
-            for (var k2 in critBase) { var pp2 = k2.split(","); addOutcome(atkOutcome, +pp2[0], +pp2[1], hc * critBase[k2]); }
-          } else {
-            for (var kk in sustDist) {
-              var pk = sustDist[kk], kNum = parseInt(kk, 10);
-              // convolve baseOutcome kNum times
-              var conv = { "0,0": 1 };
-              for (var ci = 0; ci < kNum; ci++) {
-                var nconv = {};
-                for (var ca in conv) {
-                  var cap = ca.split(",");
-                  for (var cb in baseOutcome) {
-                    var cbp = cb.split(",");
-                    addOutcome(nconv, +cap[0] + +cbp[0], +cap[1] + +cbp[1], conv[ca] * baseOutcome[cb]);
+          var wSucc = wn + wc;
+
+          var baseOutcome = {};
+          addOutcome(baseOutcome, 0, 0, w0);
+          addOutcome(baseOutcome, 1, 0, wn * saveFail);
+          addOutcome(baseOutcome, 0, 0, wn * (1 - saveFail));
+          if (dev) addOutcome(baseOutcome, 0, 1, wc);
+          else { addOutcome(baseOutcome, 1, 0, wc * saveFail); addOutcome(baseOutcome, 0, 0, wc * (1 - saveFail)); }
+
+          var atkOutcome = {};
+          addOutcome(atkOutcome, 0, 0, h0);
+          // normal hits
+          for (var k1 in baseOutcome) {
+            var parts1 = k1.split(","); addOutcome(atkOutcome, +parts1[0], +parts1[1], hn * baseOutcome[k1]);
+          }
+          // critical hits
+          if (hc > 0) {
+            var critBase = {};
+            if (lethal) {
+              addOutcome(critBase, 1, 0, saveFail);
+              addOutcome(critBase, 0, 0, 1 - saveFail);
+            } else {
+              critBase = baseOutcome;
+            }
+            if (!sustDist) {
+              for (var k2 in critBase) { var pp2 = k2.split(","); addOutcome(atkOutcome, +pp2[0], +pp2[1], hc * critBase[k2]); }
+            } else {
+              for (var kk in sustDist) {
+                var pk = sustDist[kk], kNum = parseInt(kk, 10);
+                // convolve baseOutcome kNum times
+                var conv = { "0,0": 1 };
+                for (var ci = 0; ci < kNum; ci++) {
+                  var nconv = {};
+                  for (var ca in conv) {
+                    var cap = ca.split(",");
+                    for (var cb in baseOutcome) {
+                      var cbp = cb.split(",");
+                      addOutcome(nconv, +cap[0] + +cbp[0], +cap[1] + +cbp[1], conv[ca] * baseOutcome[cb]);
+                    }
                   }
+                  conv = nconv;
                 }
-                conv = nconv;
-              }
-              for (var kc in critBase) {
-                var kcp = kc.split(",");
-                for (var kx in conv) {
-                  var kxp = kx.split(",");
-                  addOutcome(atkOutcome, +kcp[0] + +kxp[0], +kcp[1] + +kxp[1], hc * pk * critBase[kc] * conv[kx]);
+                for (var kc in critBase) {
+                  var kcp = kc.split(",");
+                  for (var kx in conv) {
+                    var kxp = kx.split(",");
+                    addOutcome(atkOutcome, +kcp[0] + +kxp[0], +kcp[1] + +kxp[1], hc * pk * critBase[kc] * conv[kx]);
+                  }
                 }
               }
             }
           }
+
+          var eWounds = (hn + (lethal ? 0 : hc)) * wSucc + (lethal ? hc : 0) + hc * sustExp * wSucc;
+          var eFailed = 0;
+          for (var kf in atkOutcome) eFailed += atkOutcome[kf] * (+kf.split(",")[0]);
+          return { outcome: atkOutcome, need: need, eWounds: eWounds, eFailed: eFailed };
         }
 
-        /* ----- expected intermediate stats (linearity) ----- */
+        var outcomeReg = buildAttackOutcome(T);
+        var outcomeSpec = specialOn ? buildAttackOutcome(specT) : outcomeReg;
         var eHitsPerAtk = hn + hc + hc * sustExp;
-        var eWoundsPerAtk = (hn + (lethal ? 0 : hc)) * wSucc + (lethal ? hc : 0) + hc * sustExp * wSucc;
-        var eMortalPerAtk = dev ? ((hn + (lethal ? 0 : hc)) * wc + hc * sustExp * wc) : 0;
-        var eNormPerAtk = eWoundsPerAtk - eMortalPerAtk;
-        var eFailedSavesPerAtk = eNormPerAtk * saveFail;
 
         /* ----- damage distribution ----- */
         var dmgDist = shiftDist(dmgParsed.dist, meltaOn ? extraState.melta : 0);
@@ -878,11 +951,24 @@
         }
 
         /* ----- state DP ----- */
-        // state index: killed * W + (hp - 1), killed in 0..M-1, hp in 1..W; absorbing = M * W
+        // Models are damaged in order. When the special model is enabled it is
+        // the last model of the unit and has its own Wounds characteristic.
+        // state index: stateOffset[killed] + (hp - 1); absorbing = total states - 1
         var M = defModels;
-        var ABS = M * W;
+        var modelW = [];
+        for (var mw = 0; mw < M; mw++) modelW.push(specialOn && mw === M - 1 ? specW : W);
+        var stateOffset = [0];
+        for (var mo = 0; mo < M; mo++) stateOffset.push(stateOffset[mo] + modelW[mo]);
+        var ABS = stateOffset[M];
         var nStates = ABS + 1;
-        function idx(killed, hp) { return killed * W + (hp - 1); }
+        function idx(killed, hp) { return stateOffset[killed] + (hp - 1); }
+        var stKilled = new Array(nStates), stHp = new Array(nStates);
+        for (var sk = 0; sk < M; sk++) {
+          for (var sh = 1; sh <= modelW[sk]; sh++) {
+            var sii = idx(sk, sh);
+            stKilled[sii] = sk; stHp[sii] = sh;
+          }
+        }
 
         var instCache = {};
         function instanceTransitions(killed, hp, mortal) {
@@ -896,11 +982,11 @@
               if (!px) continue;
               var nk = killed, nh = hp, rem = x, wl = 0;
               if (!mortal) {
-                if (x >= hp) { wl = hp; nk = killed + 1; nh = W; }
+                if (x >= hp) { wl = hp; nk = killed + 1; nh = nk < M ? modelW[nk] : hp; }
                 else { nh = hp - x; wl = x; }
               } else {
                 while (rem > 0 && nk < M) {
-                  if (rem >= nh) { rem -= nh; wl += nh; nk++; nh = W; }
+                  if (rem >= nh) { rem -= nh; wl += nh; nk++; nh = nk < M ? modelW[nk] : 0; }
                   else { nh -= rem; wl += rem; rem = 0; }
                 }
               }
@@ -924,7 +1010,10 @@
         function attackTransitions(s) {
           if (atkTransCache[s]) return atkTransCache[s];
           var res;
-          if (s === ABS) { res = { probs: { }, wl: 0 }; res.probs[ABS] = 1; atkTransCache[s] = res; return res; }
+          if (s === ABS) { res = { probs: { }, wl: 0, expW: 0, expFS: 0 }; res.probs[ABS] = 1; atkTransCache[s] = res; return res; }
+          // wound roll is made against the model currently being damaged
+          var oc = (specialOn && stKilled[s] === M - 1) ? outcomeSpec : outcomeReg;
+          var atkOutcome = oc.outcome;
           var probs = {}, wlExp = 0;
           for (var key in atkOutcome) {
             var pab = atkOutcome[key];
@@ -944,7 +1033,7 @@
                 if (lp <= 0) continue;
                 var trs;
                 if (li === ABS) trs = [[ABS, 1, 0]];
-                else trs = instanceTransitions(Math.floor(li / W), (li % W) + 1, mortal);
+                else trs = instanceTransitions(stKilled[li], stHp[li], mortal);
                 for (var ti = 0; ti < trs.length; ti++) {
                   nl[trs[ti][0]] = (nl[trs[ti][0]] || 0) + lp * trs[ti][1];
                   stepWl += lp * trs[ti][1] * trs[ti][2];
@@ -956,39 +1045,45 @@
             for (var fs in local) probs[fs] = (probs[fs] || 0) + pab * local[fs];
             wlExp += pab * branchWl;
           }
-          res = { probs: probs, wl: wlExp };
+          res = { probs: probs, wl: wlExp, expW: oc.eWounds, expFS: oc.eFailed };
           atkTransCache[s] = res;
           return res;
         }
 
         var F = new Float64Array(nStates);
-        F[idx(0, W)] = 1;
+        F[idx(0, modelW[0])] = 1;
         var ans = new Float64Array(nStates);
-        var WL = 0, ansWL = 0;
+        var WL = 0, ansWL = 0, WND = 0, ansWND = 0, FSV = 0, ansFS = 0;
         for (var step = 0; step <= maxN; step++) {
           var pN = nDist[step] || 0;
           if (pN > 0) {
             for (var si = 0; si < nStates; si++) ans[si] += pN * F[si];
             ansWL += pN * WL;
+            ansWND += pN * WND;
+            ansFS += pN * FSV;
           }
           if (step === maxN) break;
           var NF = new Float64Array(nStates);
-          var stepWl = 0;
+          var stepWl = 0, stepWnd = 0, stepFs = 0;
           for (var s2 = 0; s2 < nStates; s2++) {
             var ps = F[s2];
             if (ps < 1e-15) continue;
             var tr = attackTransitions(s2);
             stepWl += ps * tr.wl;
+            stepWnd += ps * tr.expW;
+            stepFs += ps * tr.expFS;
             for (var ns in tr.probs) NF[+ns] += ps * tr.probs[ns];
           }
           WL += stepWl;
+          WND += stepWnd;
+          FSV += stepFs;
           F = NF;
         }
 
         var killDist = [];
         for (var k3 = 0; k3 < M; k3++) {
           var sum = 0;
-          for (var h3 = 1; h3 <= W; h3++) sum += ans[idx(k3, h3)];
+          for (var h3 = 1; h3 <= modelW[k3]; h3++) sum += ans[idx(k3, h3)];
           killDist.push(sum);
         }
         killDist.push(ans[ABS]);
@@ -1003,12 +1098,14 @@
         $("mbWipe").textContent = fmt(wipe * 100, 1);
         $("rAttacks").textContent = fmt(totalExp);
         $("rHits").textContent = fmt(eHitsPerAtk * totalExp);
-        $("rWounds").textContent = fmt(eWoundsPerAtk * totalExp);
-        $("rSaves").textContent = fmt(eFailedSavesPerAtk * totalExp);
+        $("rWounds").textContent = fmt(ansWND);
+        $("rSaves").textContent = fmt(ansFS);
         $("rDamage").textContent = fmt(ansWL);
         $("rSurv").textContent = fmt(M - eKills);
         $("rollInfo").innerHTML =
-          "ウーンズロール: <b>" + need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）　実効セーヴ: <b>" +
+          "ウーンズロール: <b>" + outcomeReg.need + "+</b>（攻撃力" + S + " vs 耐久" + T + "）" +
+          (specialOn ? "　例外モデル: <b>" + outcomeSpec.need + "+</b>（耐久" + specT + "／傷" + specW + "）" : "") +
+          "　実効セーヴ: <b>" +
           (effSave >= 7 ? "なし" : effSave + "+") + "</b>" +
           (coverApplies ? "　遮蔽: <b>アーマーセーヴ+1</b>" : "") +
           (cover && ignoresCover ? "　遮蔽: <b>遮蔽無効により無効化</b>" : "") +
@@ -1068,6 +1165,33 @@
           $(pair[1]).classList.toggle("on", $(pair[0]).checked);
         });
       });
+      $("mSpecial").addEventListener("change", function () {
+        $("specialFields").hidden = !$("mSpecial").checked;
+      });
+
+      /* ---------- theme toggle (manual light / dark) ---------- */
+      var themeBtn = $("themeBtn");
+      function effectiveTheme() {
+        var t = document.documentElement.getAttribute("data-theme");
+        if (t === "dark" || t === "light") return t;
+        return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+      }
+      function syncThemeBtn() {
+        var dark = effectiveTheme() === "dark";
+        themeBtn.setAttribute("aria-pressed", dark ? "true" : "false");
+        $("themeLabel").textContent = dark ? "ダーク" : "ライト";
+        $("iconMoon").style.display = dark ? "" : "none";
+        $("iconSun").style.display = dark ? "none" : "";
+      }
+      themeBtn.addEventListener("click", function () {
+        document.documentElement.setAttribute("data-theme", effectiveTheme() === "dark" ? "light" : "dark");
+        syncThemeBtn();
+      });
+      if (window.matchMedia) {
+        var themeMq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (themeMq.addEventListener) themeMq.addEventListener("change", syncThemeBtn);
+      }
+      syncThemeBtn();
       document.querySelectorAll("[data-mstep]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var parts = btn.getAttribute("data-mstep").split(":");
