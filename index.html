@@ -426,6 +426,17 @@
             </div>
             <div class="special-box">
               <div class="mod-row">
+                <div class="mod-name">ダメージ −1<span class="en">Damage −1（最低1）— 防御側のダメージ軽減アビリティ</span></div>
+                <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mDmgMinus1" /></label></div>
+              </div>
+              <div class="mod-row">
+                <div class="mod-name">ダメージ半減<span class="en">Halve Damage（切り上げ）— 防御側のダメージ軽減アビリティ</span></div>
+                <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mDmgHalf" /></label></div>
+              </div>
+              <div class="hint">攻撃1回分のダメージ特性値に適用します。両方ONの場合は「半減（切り上げ）→ −1（最低1）」の順で適用します。会心ウーンズ等によるモータルウーンズ（致命的ダメージ）には適用されません。</div>
+            </div>
+            <div class="special-box">
+              <div class="mod-row">
                 <div class="mod-name">例外モデル（指揮官など）<span class="en">Special Model — ユニット内の1体だけ傷・耐久が違う場合</span></div>
                 <div class="mod-ctrl"><label class="switch"><input type="checkbox" id="mSpecial" /></label></div>
               </div>
@@ -777,6 +788,8 @@
         var blast = $("mBlast").checked;
         var cover = $("mCover").checked;
         var ignoresCover = $("mIgnoresCover").checked;
+        var dmgMinus1 = $("mDmgMinus1").checked;
+        var dmgHalf = $("mDmgHalf").checked;
         var rapidOn = $("mRapid").checked;
         var meltaOn = $("mMelta").checked;
         var anti = parseInt($("mAnti").value, 10);
@@ -943,6 +956,25 @@
 
         /* ----- damage distribution ----- */
         var dmgDist = shiftDist(dmgParsed.dist, meltaOn ? extraState.melta : 0);
+        /* Damage reduction (defender abilities): modifies the Damage
+           characteristic of each attack before allocation. When both are
+           active, halving (rounding up) applies first, then −1 (minimum 1).
+           It does NOT reduce mortal wounds (e.g. from Devastating Wounds),
+           which are not inflicted via the Damage characteristic. */
+        function cutDamage(d) {
+          if (d <= 0) return 0;
+          if (dmgHalf) d = Math.ceil(d / 2);
+          if (dmgMinus1) d = Math.max(1, d - 1);
+          return d;
+        }
+        var dmgDistCut = dmgDist;
+        if (dmgHalf || dmgMinus1) {
+          dmgDistCut = new Map();
+          dmgDist.forEach(function (p, d) {
+            var cd = cutDamage(d);
+            dmgDistCut.set(cd, (dmgDistCut.get(cd) || 0) + p);
+          });
+        }
         var fnpPass = fnp > 0 ? (fnp - 1) / 6 : 1; // prob a wound point is NOT negated
         var binomCache = {};
         function binomFor(d) {
@@ -975,7 +1007,7 @@
           var key = killed + "|" + hp + "|" + (mortal ? 1 : 0);
           if (instCache[key]) return instCache[key];
           var out = [];
-          dmgDist.forEach(function (pd, d) {
+          (mortal ? dmgDist : dmgDistCut).forEach(function (pd, d) {
             var bd = binomFor(d);
             for (var x = 0; x < bd.length; x++) {
               var px = bd[x];
@@ -1109,6 +1141,7 @@
           (effSave >= 7 ? "なし" : effSave + "+") + "</b>" +
           (coverApplies ? "　遮蔽: <b>アーマーセーヴ+1</b>" : "") +
           (cover && ignoresCover ? "　遮蔽: <b>遮蔽無効により無効化</b>" : "") +
+          ((dmgHalf || dmgMinus1) ? "　ダメージ軽減: <b>" + (dmgHalf && dmgMinus1 ? "半減（切り上げ）→ −1（最低1）" : dmgHalf ? "半減（切り上げ）" : "−1（最低1）") + "</b>（モータルウーンズには無効）" : "") +
           (blast ? "　ブラストボーナス: <b>+" + Math.floor(defModels / 5) + "</b>" : "");
 
         var rowsHtml = "";
